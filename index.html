@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>異星人調査：二段法詳細シミュレーター</title>
+    <style>
+        body { font-family: 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; max-width: 900px; margin: 20px auto; padding: 0 20px; background-color: #f0f2f5; color: #333; }
+        h1 { color: #1a365d; border-bottom: 3px solid #1a365d; padding-bottom: 10px; }
+        .card { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); margin-bottom: 20px; }
+        h3 { color: #2c5282; margin-top: 0; border-left: 5px solid #2c5282; padding-left: 10px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; background: white; }
+        th, td { border: 1px solid #e2e8f0; padding: 12px; text-align: center; }
+        th { background-color: #edf2f7; color: #4a5568; font-weight: bold; }
+        .highlight-total { font-size: 1.2em; font-weight: bold; color: #c53030; }
+        .planet-x { background-color: #fff5f5; font-weight: bold; color: #c53030; } /* Xは赤系 */
+        .planet-y { background-color: #fffaf0; font-weight: bold; color: #975a16; } /* Yはオレンジ系 */
+        .planet-other { background-color: #f7fafc; color: #4a5568; }
+        select { padding: 10px; font-size: 16px; width: 100%; border-radius: 6px; border: 1px solid #cbd5e0; cursor: pointer; }
+        .result-box { display: none; animation: fadeIn 0.5s; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.8em; margin-left: 5px; }
+        .badge-x { background: #feb2b2; color: #9b2c2c; }
+        .badge-y { background: #fbd38d; color: #744210; }
+    </style>
+</head>
+<body>
+
+    <h1>二段法詳細シミュレーター</h1>
+    
+    <div class="card">
+        <h3>1. 調査対象（グループ法）の宇宙船を選択</h3>
+        <p>ここで選んだ1隻の結果から、残り4隻（40人）への質問順序（X星人→Y星人→その他）が決まります。</p>
+        <select id="shipSelect" onchange="calculate()">
+            <option value="">-- 宇宙船を選択してシミュレーション開始 --</option>
+            <option value="A">宇宙船A (T:3, K:2, H:1, R:4)</option>
+            <option value="B">宇宙船B (T:0, K:7, H:1, R:2)</option>
+            <option value="C">宇宙船C (T:1, K:3, H:2, R:4)</option>
+            <option value="D">宇宙船D (T:0, K:7, H:0, R:3)</option>
+            <option value="E">宇宙船E (T:1, K:6, H:0, R:3)</option>
+        </select>
+    </div>
+
+    <div id="result" class="result-box">
+        <div class="card">
+            <h3>ステップ2の詳細内訳（残り4隻 / 40人）</h3>
+            <p>1.の調査結果に基づき、質問順を <strong><span id="textX"></span> (1回) → <span id="textY"></span> (2回) → その他 (3回)</strong> と設定しました。</p>
+            <table id="detailTable">
+                <thead>
+                    <tr>
+                        <th>出身星</th>
+                        <th>本番の人数<br><small>(4隻の合計)</small></th>
+                        <th>1人あたりの<br>質問回数</th>
+                        <th>小計<br><small>(人数 × 回数)</small></th>
+                        <th>備考</th>
+                    </tr>
+                </thead>
+                <tbody id="detailBody">
+                    </tbody>
+                <tfoot>
+                    <tr style="background:#edf2f7; font-weight:bold;">
+                        <td colspan="3">手順2（40人分）の合計回数</td>
+                        <td id="step2Subtotal"></td>
+                        <td>-</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+
+        <div class="card">
+            <h3>シミュレーション総合結果</h3>
+            <table>
+                <tr>
+                    <th width="50%">項目</th>
+                    <th>数値 / 内容</th>
+                </tr>
+                <tr>
+                    <td>手順1：選択した宇宙船（10人 × 2回）</td>
+                    <td>20 回</td>
+                </tr>
+                <tr>
+                    <td>手順2：残りの宇宙船（40人）</td>
+                    <td id="step2Val"></td>
+                </tr>
+                <tr class="highlight-total">
+                    <td>総計（10人 + 40人）</td>
+                    <td id="resTotal"></td>
+                </tr>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        // 各宇宙船のデータ
+        const ships = {
+            A: { T: 3, K: 2, H: 1, R: 4 },
+            B: { T: 0, K: 7, H: 1, R: 2 },
+            C: { T: 1, K: 3, H: 2, R: 4 },
+            D: { T: 0, K: 7, H: 0, R: 3 },
+            E: { T: 1, K: 6, H: 0, R: 3 }
+        };
+
+        // 全体の合計人数
+        const totalPop = { T: 5, K: 25, H: 4, R: 16 };
+
+        function calculate() {
+            const selectedKey = document.getElementById('shipSelect').value;
+            if (!selectedKey) {
+                document.getElementById('result').style.display = 'none';
+                return;
+            }
+
+            const selectedShip = ships[selectedKey];
+            
+            // X (1位) と Y (2位) の星を特定
+            const sortedPlanets = Object.entries(selectedShip).sort((a, b) => b[1] - a[1]);
+            const X = sortedPlanets[0][0];
+            const Y = sortedPlanets[1][0];
+
+            document.getElementById('textX').innerText = X + "星人";
+            document.getElementById('textY').innerText = Y + "星人";
+
+            const detailBody = document.getElementById('detailBody');
+            detailBody.innerHTML = ''; // クリア
+
+            let step2Total = 0;
+            const planetOrder = ['T', 'K', 'H', 'R'];
+
+            planetOrder.forEach(p => {
+                const countInStep2 = totalPop[p] - selectedShip[p];
+                let qPerPerson = 3; // デフォルト（その他）
+                let label = "";
+                let rowClass = "planet-other";
+
+                if (p === X) {
+                    qPerPerson = 1;
+                    label = '<span class="badge badge-x">最多数 (X)</span>';
+                    rowClass = "planet-x";
+                } else if (p === Y) {
+                    qPerPerson = 2;
+                    label = '<span class="badge badge-y">2番目 (Y)</span>';
+                    rowClass = "planet-y";
+                }
+
+                const subtotal = countInStep2 * qPerPerson;
+                step2Total += subtotal;
+
+                // 行の追加
+                const row = `<tr class="${rowClass}">
+                    <td>${p}星人</td>
+                    <td>${countInStep2} 人</td>
+                    <td>${qPerPerson} 回</td>
+                    <td>${subtotal} 回</td>
+                    <td>${label}</td>
+                </tr>`;
+                detailBody.innerHTML += row;
+            });
+
+            // 合計値の反映
+            document.getElementById('step2Subtotal').innerText = step2Total + " 回";
+            document.getElementById('step2Val').innerText = step2Total + " 回";
+            document.getElementById('resTotal').innerText = (20 + step2Total) + " 回";
+            
+            document.getElementById('result').style.display = 'block';
+        }
+    </script>
+</body>
+</html>
